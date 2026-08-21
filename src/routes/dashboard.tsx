@@ -296,6 +296,9 @@ function DashboardPage() {
   return (
     <AppShell>
       <section className="mx-auto max-w-6xl px-5 pb-28 pt-14 sm:px-8 sm:pt-20">
+        {profile?.full_name && (
+          <p className="display-md mb-6 text-2xl sm:hidden">{profile.full_name}</p>
+        )}
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">

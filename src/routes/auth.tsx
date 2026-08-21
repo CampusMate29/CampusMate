@@ -415,7 +415,7 @@ function AuthPage() {
                       autoComplete="tel"
                       value={form.phone}
                       onChange={(event) => setForm({ ...form, phone: event.target.value })}
-                      placeholder="98765 43210"
+                      placeholder="987xx xxxxx"
                     />
                   </Field>
                 </>

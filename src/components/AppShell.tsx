@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Moon, Share2, Sun, X } from "lucide-react";
+import { Home, Menu, Moon, Share2, Sun, X } from "lucide-react";
 import { Logo } from "@/components/ui";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useAuth } from "@/context/AuthContext";
@@ -53,6 +53,19 @@ function ThemeToggle({
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
+  );
+}
+
+function DashboardShortcut() {
+  return (
+    <Link
+      to="/dashboard"
+      aria-label="Go to dashboard"
+      title="Dashboard"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--cm-border)] bg-[var(--cm-bg-elevated)] text-[var(--cm-text)] shadow-[var(--cm-shadow)] transition-all hover:scale-[1.03]"
+    >
+      <Home className="h-4 w-4" />
+    </Link>
   );
 }
 
@@ -143,6 +156,7 @@ export function SiteHeader() {
         <div className="relative z-50 flex items-center gap-2 md:hidden">
           <ThemeToggle dark={dark} onToggle={toggleTheme} mobile />
           {user && <NotificationBell mobile />}
+          {user && <DashboardShortcut />}
           <button
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--cm-border)] bg-[var(--cm-bg-elevated)] text-[var(--cm-text)] shadow-sm backdrop-blur-md"
             onClick={() => setOpen((v) => !v)}
