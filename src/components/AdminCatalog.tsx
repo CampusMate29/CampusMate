@@ -2,7 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Edit3, FileText, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge, Button, Card, Input } from "@/components/ui";
-import type { Category, Resource, ResourceFile, Semester, Service, Subject } from "@/lib/types";
+import type {
+  Branch,
+  Category,
+  Resource,
+  ResourceFile,
+  Semester,
+  Service,
+  Subject,
+} from "@/lib/types";
 import { formatCurrency } from "@/lib/constants";
 import { sanitizeStorageFileName } from "@/lib/storage-paths";
 
@@ -13,7 +21,7 @@ const slugify = (value: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-type CatalogTab = "services" | "resources";
+type CatalogTab = "services" | "resources" | "curriculum";
 
 type ServiceForm = {
   id?: string;
@@ -41,6 +49,27 @@ type ResourceForm = {
   is_published: boolean;
 };
 
+// Semesters and subjects are the same catalog hierarchy the resource form
+// above reads from (semesters -> subjects -> resources). Managing them here
+// means the Semester 1-8 list is data admins can edit, not something baked
+// into the UI.
+type SemesterForm = {
+  id?: string;
+  branch_id: string;
+  name: string;
+  slug: string;
+  sort_order: string;
+};
+
+type SubjectForm = {
+  id?: string;
+  semester_id: string;
+  name: string;
+  slug: string;
+  code: string;
+  description: string;
+};
+
 const emptyService = (categoryId: string): ServiceForm => ({
   category_id: categoryId,
   name: "",
@@ -65,6 +94,21 @@ const emptyResource = (subjectId: string): ResourceForm => ({
   is_published: true,
 });
 
+const emptySemester = (branchId: string, nextSortOrder: number): SemesterForm => ({
+  branch_id: branchId,
+  name: "",
+  slug: "",
+  sort_order: String(nextSortOrder),
+});
+
+const emptySubject = (semesterId: string): SubjectForm => ({
+  semester_id: semesterId,
+  name: "",
+  slug: "",
+  code: "",
+  description: "",
+});
+
 export function AdminCatalog() {
   const [tab, setTab] = useState<CatalogTab>("services");
   const [services, setServices] = useState<Service[]>([]);
@@ -72,6 +116,7 @@ export function AdminCatalog() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [semesters, setSemesters] = useState<Semester[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [resourceSemesterFilter, setResourceSemesterFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,6 +124,8 @@ export function AdminCatalog() {
   const [notice, setNotice] = useState<string | null>(null);
   const [serviceForm, setServiceForm] = useState<ServiceForm | null>(null);
   const [resourceForm, setResourceForm] = useState<ResourceForm | null>(null);
+  const [semesterForm, setSemesterForm] = useState<SemesterForm | null>(null);
+  const [subjectForm, setSubjectForm] = useState<SubjectForm | null>(null);
   const [resourceFiles, setResourceFiles] = useState<ResourceFile[]>([]);
   const [resourceFilesLoading, setResourceFilesLoading] = useState(false);
   const [resourceUploading, setResourceUploading] = useState(false);
@@ -88,21 +135,29 @@ export function AdminCatalog() {
     setError(null);
 
     try {
-      const [categoryResult, serviceResult, resourceResult, subjectResult, semesterResult] =
-        await Promise.all([
-          supabase.from("categories").select("*").order("sort_order"),
-          supabase.from("services").select("*").order("sort_order").order("name"),
-          supabase.from("resources").select("*").order("created_at", { ascending: false }),
-          supabase.from("subjects").select("*").order("name"),
-          supabase.from("semesters").select("*").order("sort_order"),
-        ]);
+      const [
+        categoryResult,
+        serviceResult,
+        resourceResult,
+        subjectResult,
+        semesterResult,
+        branchResult,
+      ] = await Promise.all([
+        supabase.from("categories").select("*").order("sort_order"),
+        supabase.from("services").select("*").order("sort_order").order("name"),
+        supabase.from("resources").select("*").order("created_at", { ascending: false }),
+        supabase.from("subjects").select("*").order("name"),
+        supabase.from("semesters").select("*").order("sort_order"),
+        supabase.from("branches").select("*").order("name"),
+      ]);
 
       const firstError =
         categoryResult.error ??
         serviceResult.error ??
         resourceResult.error ??
         subjectResult.error ??
-        semesterResult.error;
+        semesterResult.error ??
+        branchResult.error;
       if (firstError) throw firstError;
 
       setCategories((categoryResult.data as Category[] | null) ?? []);
@@ -110,6 +165,7 @@ export function AdminCatalog() {
       setResources((resourceResult.data as Resource[] | null) ?? []);
       setSubjects((subjectResult.data as Subject[] | null) ?? []);
       setSemesters((semesterResult.data as Semester[] | null) ?? []);
+      setBranches((branchResult.data as Branch[] | null) ?? []);
     } catch (loadException) {
       // A rejected promise here (network drop, timeout) previously left the
       // page stuck on its skeleton forever with no way to recover short of
@@ -341,6 +397,123 @@ export function AdminCatalog() {
     await load();
   };
 
+  const saveSemester = async () => {
+    if (!semesterForm?.name.trim() || !semesterForm.branch_id) {
+      setError("Semester name and branch are required.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+
+    const payload = {
+      branch_id: semesterForm.branch_id,
+      name: semesterForm.name.trim(),
+      slug: semesterForm.slug.trim() || slugify(semesterForm.name),
+      sort_order: Number(semesterForm.sort_order) || 0,
+    };
+
+    const result = semesterForm.id
+      ? await supabase.from("semesters").update(payload).eq("id", semesterForm.id).select().single()
+      : await supabase.from("semesters").insert(payload).select().single();
+
+    if (result.error) {
+      setError(result.error.message);
+      setSaving(false);
+      return;
+    }
+
+    setNotice(semesterForm.id ? "Semester updated." : "Semester created.");
+    setSemesterForm(null);
+    setSaving(false);
+    await load();
+  };
+
+  const deleteSemester = async (semester: Semester) => {
+    if (
+      !window.confirm(
+        `Delete "${semester.name}"? This only works while it has no subjects — remove those first.`,
+      )
+    )
+      return;
+
+    setError(null);
+    const { error: deleteError } = await supabase.from("semesters").delete().eq("id", semester.id);
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+
+    setNotice("Semester deleted.");
+    await load();
+  };
+
+  const saveSubject = async () => {
+    if (!subjectForm?.name.trim() || !subjectForm.semester_id) {
+      setError("Subject name and semester are required.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+
+    const payload = {
+      semester_id: subjectForm.semester_id,
+      name: subjectForm.name.trim(),
+      slug: subjectForm.slug.trim() || slugify(subjectForm.name),
+      code: subjectForm.code.trim() || null,
+      description: subjectForm.description.trim() || null,
+    };
+
+    const result = subjectForm.id
+      ? await supabase.from("subjects").update(payload).eq("id", subjectForm.id).select().single()
+      : await supabase.from("subjects").insert(payload).select().single();
+
+    if (result.error) {
+      setError(result.error.message);
+      setSaving(false);
+      return;
+    }
+
+    setNotice(subjectForm.id ? "Subject updated." : "Subject created.");
+    setSubjectForm(null);
+    setSaving(false);
+    await load();
+  };
+
+  const deleteSubject = async (subject: Subject) => {
+    if (
+      !window.confirm(
+        `Delete "${subject.name}"? This only works while it has no resources — remove those first.`,
+      )
+    )
+      return;
+
+    setError(null);
+    const { error: deleteError } = await supabase.from("subjects").delete().eq("id", subject.id);
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+
+    setNotice("Subject deleted.");
+    await load();
+  };
+
+  const branchName = useMemo(
+    () => new Map(branches.map((branch) => [branch.id, branch.name])),
+    [branches],
+  );
+  const subjectsBySemester = useMemo(() => {
+    const map = new Map<string, Subject[]>();
+    for (const subject of subjects) {
+      const list = map.get(subject.semester_id) ?? [];
+      list.push(subject);
+      map.set(subject.semester_id, list);
+    }
+    return map;
+  }, [subjects]);
+
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-5 border-b border-hairline px-6 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8">
@@ -364,6 +537,12 @@ export function AdminCatalog() {
             className={`rounded-full px-4 py-2 text-xs transition-colors ${tab === "resources" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
           >
             Resources
+          </button>
+          <button
+            onClick={() => setTab("curriculum")}
+            className={`rounded-full px-4 py-2 text-xs transition-colors ${tab === "curriculum" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Semesters &amp; Subjects
           </button>
         </div>
       </div>
@@ -467,7 +646,7 @@ export function AdminCatalog() {
                 </div>
               )}
             </div>
-          ) : (
+          ) : tab === "resources" ? (
             <div className="space-y-3">
               {semesters.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -562,6 +741,100 @@ export function AdminCatalog() {
                   </div>
                 )}
               </div>
+            </div>
+          ) : (
+            <div className="divide-y divide-border rounded-2xl border border-hairline">
+              {semesters.map((semester) => {
+                const semesterSubjects = subjectsBySemester.get(semester.id) ?? [];
+                return (
+                  <div key={semester.id} className="space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-[15px] font-medium">{semester.name}</h3>
+                          <Badge tone="outline">{branchName.get(semester.branch_id) ?? "Branch"}</Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {semesterSubjects.length} subject{semesterSubjects.length === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          onClick={() =>
+                            setSemesterForm({
+                              id: semester.id,
+                              branch_id: semester.branch_id,
+                              name: semester.name,
+                              slug: semester.slug,
+                              sort_order: String(semester.sort_order),
+                            })
+                          }
+                          className="rounded-full border border-hairline p-2 transition-colors hover:bg-muted"
+                          aria-label={`Edit ${semester.name}`}
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => void deleteSemester(semester)}
+                          className="rounded-full border border-hairline p-2 text-red-700 transition-colors hover:bg-red-50"
+                          aria-label={`Delete ${semester.name}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {semesterSubjects.length === 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          No subjects yet — add the first one.
+                        </span>
+                      )}
+                      {semesterSubjects.map((subject) => (
+                        <span
+                          key={subject.id}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-background py-1 pl-3.5 pr-1.5 text-[12px] text-foreground"
+                        >
+                          <button
+                            onClick={() =>
+                              setSubjectForm({
+                                id: subject.id,
+                                semester_id: subject.semester_id,
+                                name: subject.name,
+                                slug: subject.slug,
+                                code: subject.code ?? "",
+                                description: subject.description ?? "",
+                              })
+                            }
+                            className="transition-colors hover:underline"
+                          >
+                            {subject.name}
+                            {subject.code ? ` · ${subject.code}` : ""}
+                          </button>
+                          <button
+                            onClick={() => void deleteSubject(subject)}
+                            className="rounded-full p-1 text-red-700 transition-colors hover:bg-red-50"
+                            aria-label={`Delete ${subject.name}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                      <button
+                        onClick={() => setSubjectForm(emptySubject(semester.id))}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-full border border-dashed border-hairline px-3.5 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted"
+                      >
+                        <Plus className="h-3 w-3" /> Add subject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {semesters.length === 0 && (
+                <div className="p-10 text-center text-sm text-muted-foreground">
+                  No semesters yet. Add one to start building the resource library structure.
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -742,7 +1015,7 @@ export function AdminCatalog() {
                 <Plus className="h-4 w-4" /> Add service
               </button>
             )
-          ) : resourceForm ? (
+          ) : tab === "resources" ? resourceForm ? (
             <CatalogForm
               title={resourceForm.id ? "Edit resource" : "New resource"}
               onClose={() => setResourceForm(null)}
@@ -963,6 +1236,163 @@ export function AdminCatalog() {
             >
               <Plus className="h-4 w-4" /> Add resource
             </button>
+          ) : semesterForm ? (
+            <CatalogForm
+              title={semesterForm.id ? "Edit semester" : "New semester"}
+              onClose={() => setSemesterForm(null)}
+              onSave={() => void saveSemester()}
+              saving={saving}
+            >
+              <label className="space-y-2">
+                <span className="text-xs font-medium">Name</span>
+                <Input
+                  value={semesterForm.name}
+                  onChange={(e) =>
+                    setSemesterForm({
+                      ...semesterForm,
+                      name: e.target.value,
+                      slug: semesterForm.slug || slugify(e.target.value),
+                    })
+                  }
+                  placeholder="Semester 1"
+                />
+              </label>
+              <label className="space-y-2">
+                <span className="text-xs font-medium">Branch</span>
+                <select
+                  value={semesterForm.branch_id}
+                  onChange={(e) =>
+                    setSemesterForm({
+                      ...semesterForm,
+                      branch_id: e.target.value,
+                    })
+                  }
+                  className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Select branch</option>
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-2">
+                  <span className="text-xs font-medium">Slug</span>
+                  <Input
+                    value={semesterForm.slug}
+                    onChange={(e) => setSemesterForm({ ...semesterForm, slug: e.target.value })}
+                  />
+                </label>
+                <label className="space-y-2">
+                  <span className="text-xs font-medium">Sort order</span>
+                  <Input
+                    type="number"
+                    value={semesterForm.sort_order}
+                    onChange={(e) =>
+                      setSemesterForm({
+                        ...semesterForm,
+                        sort_order: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                Controls where this semester appears in the Semester filter — lower sort order
+                shows first.
+              </p>
+            </CatalogForm>
+          ) : subjectForm ? (
+            <CatalogForm
+              title={subjectForm.id ? "Edit subject" : "New subject"}
+              onClose={() => setSubjectForm(null)}
+              onSave={() => void saveSubject()}
+              saving={saving}
+            >
+              <label className="space-y-2">
+                <span className="text-xs font-medium">Name</span>
+                <Input
+                  value={subjectForm.name}
+                  onChange={(e) =>
+                    setSubjectForm({
+                      ...subjectForm,
+                      name: e.target.value,
+                      slug: subjectForm.slug || slugify(e.target.value),
+                    })
+                  }
+                  placeholder="Data Structures"
+                />
+              </label>
+              <label className="space-y-2">
+                <span className="text-xs font-medium">Semester</span>
+                <select
+                  value={subjectForm.semester_id}
+                  onChange={(e) =>
+                    setSubjectForm({
+                      ...subjectForm,
+                      semester_id: e.target.value,
+                    })
+                  }
+                  className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Select semester</option>
+                  {semesters.map((semester) => (
+                    <option key={semester.id} value={semester.id}>
+                      {semester.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-2">
+                  <span className="text-xs font-medium">Slug</span>
+                  <Input
+                    value={subjectForm.slug}
+                    onChange={(e) => setSubjectForm({ ...subjectForm, slug: e.target.value })}
+                  />
+                </label>
+                <label className="space-y-2">
+                  <span className="text-xs font-medium">Code</span>
+                  <Input
+                    value={subjectForm.code}
+                    onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
+                    placeholder="CS201"
+                  />
+                </label>
+              </div>
+              <label className="space-y-2">
+                <span className="text-xs font-medium">Description</span>
+                <textarea
+                  value={subjectForm.description}
+                  onChange={(e) =>
+                    setSubjectForm({
+                      ...subjectForm,
+                      description: e.target.value,
+                    })
+                  }
+                  className="min-h-24 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                />
+              </label>
+            </CatalogForm>
+          ) : (
+            <div className="space-y-3">
+              <button
+                onClick={() =>
+                  setSemesterForm(emptySemester(branches[0]?.id ?? "", semesters.length + 1))
+                }
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--cm-border-strong)] bg-[var(--cm-surface)] px-5 py-6 text-sm font-medium text-[var(--cm-text-secondary)] transition-colors hover:bg-[var(--cm-surface)]"
+              >
+                <Plus className="h-4 w-4" /> Add semester
+              </button>
+              <button
+                onClick={() => setSubjectForm(emptySubject(semesters[0]?.id ?? ""))}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--cm-border-strong)] bg-[var(--cm-surface)] px-5 py-6 text-sm font-medium text-[var(--cm-text-secondary)] transition-colors hover:bg-[var(--cm-surface)]"
+              >
+                <Plus className="h-4 w-4" /> Add subject
+              </button>
+            </div>
           )}
 
           <div className="mt-4 rounded-2xl border border-hairline bg-surface p-5 text-xs leading-6 text-muted-foreground">
