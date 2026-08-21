@@ -4,7 +4,7 @@ import { Eye, EyeOff, LockKeyhole, MailCheck } from "lucide-react";
 import { Button, Field, Input, Toast } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { SiteHeader } from "@/components/AppShell";
-import { normalizeIndianPhone, validatePassword } from "@/lib/constants";
+import { PASSWORD_REQUIREMENTS, normalizeIndianPhone, validatePassword } from "@/lib/constants";
 
 type AuthMode = "login" | "signup" | "forgot" | "reset";
 
@@ -74,6 +74,64 @@ function PasswordField({
         </button>
       </div>
     </Field>
+  );
+}
+
+type PasswordStrength = "weak" | "medium" | "strong";
+
+const STRENGTH_META: Record<
+  PasswordStrength,
+  { label: string; barClass: string; widthClass: string; textClass: string }
+> = {
+  weak: {
+    label: "Weak",
+    barClass: "bg-destructive",
+    widthClass: "w-1/3",
+    textClass: "text-destructive",
+  },
+  medium: {
+    label: "Medium",
+    barClass: "bg-warning",
+    widthClass: "w-2/3",
+    textClass: "text-warning",
+  },
+  strong: {
+    label: "Strong",
+    barClass: "bg-success",
+    widthClass: "w-full",
+    textClass: "text-success",
+  },
+};
+
+function getPasswordStrength(password: string): PasswordStrength {
+  const rulesMet = [
+    password.length >= PASSWORD_REQUIREMENTS.minLength,
+    PASSWORD_REQUIREMENTS.uppercase.test(password),
+    PASSWORD_REQUIREMENTS.lowercase.test(password),
+    PASSWORD_REQUIREMENTS.number.test(password),
+    PASSWORD_REQUIREMENTS.special.test(password),
+  ].filter(Boolean).length;
+
+  if (rulesMet >= 5) return "strong";
+  if (rulesMet >= 3) return "medium";
+  return "weak";
+}
+
+function PasswordStrengthMeter({ password }: { password: string }) {
+  if (!password) return null;
+
+  const strength = getPasswordStrength(password);
+  const meta = STRENGTH_META[strength];
+
+  return (
+    <div className="flex items-center gap-3 pt-1" aria-live="polite">
+      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${meta.barClass} ${meta.widthClass}`}
+        />
+      </div>
+      <span className={`shrink-0 text-xs font-medium ${meta.textClass}`}>{meta.label}</span>
+    </div>
   );
 }
 
@@ -172,9 +230,15 @@ function AuthPage() {
         return;
       }
 
+      if (form.password !== form.confirmPassword) {
+        setSaving(false);
+        setError("The passwords do not match.");
+        return;
+      }
+
       if (!normalizeIndianPhone(form.phone)) {
         setSaving(false);
-        setError("Enter a valid Indian mobile number starting with 6, 7, 8 or 9.");
+        setError("Enter a valid mobile number.");
         return;
       }
 
@@ -231,7 +295,7 @@ function AuthPage() {
     }
 
     if (currentMode === "signup") {
-      setToast("Account created. Check your inbox to confirm your email before logging in.");
+      setToast("Verification email sent. Please verify your email.");
       setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
       setCurrentMode("login");
     }
@@ -254,7 +318,7 @@ function AuthPage() {
       <SiteHeader />
 
       <div className="grid min-h-screen lg:grid-cols-[1fr_minmax(0,560px)]">
-        <aside className="grain relative hidden flex-col justify-between bg-foreground p-10 text-background lg:flex lg:p-14">
+        <aside className="grain relative hidden flex-col justify-between bg-foreground p-10 pt-28 text-background lg:flex lg:p-14 lg:pt-32">
           <div className="relative z-10">
             <p className="eyebrow text-background/55">The Support Team</p>
             <p className="display-lg mt-8 max-w-md">Good work starts with the right support.</p>
@@ -343,7 +407,7 @@ function AuthPage() {
                       placeholder="Your full name"
                     />
                   </Field>
-                  <Field label="Indian mobile number" hint="10 digits, starting with 6, 7, 8 or 9">
+                  <Field label="Mobile number" hint="10 digits">
                     <Input
                       required
                       type="tel"
@@ -371,17 +435,25 @@ function AuthPage() {
               )}
 
               {(currentMode === "login" || currentMode === "signup") && (
+                <div className="space-y-2.5">
+                  <PasswordField
+                    label="Password"
+                    value={form.password}
+                    onChange={(password) => setForm({ ...form, password })}
+                    placeholder="Create a strong password"
+                    autoComplete={currentMode === "login" ? "current-password" : "new-password"}
+                  />
+                  {currentMode === "signup" && <PasswordStrengthMeter password={form.password} />}
+                </div>
+              )}
+
+              {currentMode === "signup" && (
                 <PasswordField
-                  label="Password"
-                  value={form.password}
-                  onChange={(password) => setForm({ ...form, password })}
-                  placeholder="Create a strong password"
-                  autoComplete={currentMode === "login" ? "current-password" : "new-password"}
-                  hint={
-                    currentMode === "signup"
-                      ? "8+ chars · uppercase · lowercase · number · special character"
-                      : undefined
-                  }
+                  label="Confirm password"
+                  value={form.confirmPassword}
+                  onChange={(confirmPassword) => setForm({ ...form, confirmPassword })}
+                  placeholder="Repeat your password"
+                  autoComplete="new-password"
                 />
               )}
 

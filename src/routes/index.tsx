@@ -169,8 +169,14 @@ function HomePage() {
               <Reveal key={item.title} delay={index * 80}>
                 <div
                   className={`trust-item flex min-h-[104px] items-center gap-4 px-5 py-5 sm:px-6 ${
-                    index > 0 ? "border-t border-[var(--cm-border)] sm:border-l sm:border-t-0" : ""
-                  } ${index === 2 ? "lg:border-l" : ""}`}
+                    index === 0
+                      ? ""
+                      : index === 1
+                        ? "border-t border-[var(--cm-border)] sm:border-l sm:border-t-0"
+                        : index === 2
+                          ? "border-t border-[var(--cm-border)] sm:border-t lg:border-l lg:border-t-0"
+                          : "border-t border-[var(--cm-border)] sm:border-l sm:border-t lg:border-t-0"
+                  }`}
                 >
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--cm-gold)]/45 bg-[var(--cm-surface-elevated)] text-[var(--cm-gold)]">
                     <Icon className="h-5 w-5" />

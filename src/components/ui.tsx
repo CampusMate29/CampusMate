@@ -182,9 +182,13 @@ export function Field({
 }) {
   return (
     <label className="block space-y-2.5">
-      <span className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <span className="eyebrow text-foreground">{label}</span>
-        {hint && <span className="text-xs font-normal text-ink-faint">{hint}</span>}
+      <span className="flex flex-col items-start gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <span className="eyebrow shrink-0 text-foreground">{label}</span>
+        {hint && (
+          <span className="min-w-0 break-words text-left text-xs font-normal leading-4 text-ink-faint sm:text-right">
+            {hint}
+          </span>
+        )}
       </span>
       {children}
     </label>

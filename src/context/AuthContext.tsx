@@ -199,12 +199,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: normalizedEmail,
       password,
     });
 
     if (!error) {
+      // Email/password accounts must verify their email before they can use
+      // the app. Google OAuth accounts skip this check entirely since they
+      // never go through this function (see signInWithGoogle below).
+      if (data.user && !data.user.email_confirmed_at) {
+        await supabase.auth.signOut();
+        return {
+          error: new Error("Email not verified. Please verify your email first."),
+        };
+      }
+
       clearLoginAttempts(normalizedEmail);
       return { error: null, attemptsRemaining: MAX_LOGIN_ATTEMPTS };
     }
