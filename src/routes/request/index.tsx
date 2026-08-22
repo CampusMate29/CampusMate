@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, FileText, Upload } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { Badge, Button, Card, Field, Input, Select, Textarea, Toast } from "@/components/ui";
+import { Badge, Button, Card, Field, InlineNotice, Input, Select, Textarea, Toast } from "@/components/ui";
 import { supabase } from "@/integrations/supabase/client";
 import {
   ACCEPTED_FILE_EXTENSIONS,
@@ -258,12 +258,12 @@ function RequestPage() {
         </button>
 
         {profile?.is_blocked ? (
-          <div className="mt-10 max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-8">
-            <p className="eyebrow text-red-700">Account restricted</p>
-            <h1 className="display-lg mt-6 text-red-900">
+          <div className="mt-10 max-w-2xl rounded-2xl border border-destructive/20 bg-destructive/10 p-8">
+            <p className="eyebrow text-destructive">Account restricted</p>
+            <h1 className="display-lg mt-6 text-destructive">
               Your account can&rsquo;t submit new requests right now.
             </h1>
-            <p className="mt-5 text-[15px] leading-7 text-red-800">
+            <p className="mt-5 text-[15px] leading-7 text-foreground/80">
               {profile.blocked_reason
                 ? `Reason: ${profile.blocked_reason}`
                 : "Contact the Support Team for details."}{" "}
@@ -341,7 +341,7 @@ function RequestPage() {
 
               <form onSubmit={submit} className="space-y-7 p-6 sm:p-10">
                 {servicesError && (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-xs text-destructive">
                     <span>Couldn&rsquo;t load the service list.</span>
                     <button
                       type="button"
@@ -581,7 +581,7 @@ function PayForRequestPanel({
 
   return (
     <div className="mt-10 max-w-2xl">
-      <div className="flex items-center gap-2 text-emerald-700">
+      <div className="flex items-center gap-2 text-success">
         <Check className="h-4 w-4" />
         <p className="text-sm font-medium">Request created</p>
       </div>
@@ -611,11 +611,7 @@ function PayForRequestPanel({
           </div>
         </div>
         <div className="space-y-3 p-6 sm:p-8">
-          {error && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {error}
-            </p>
-          )}
+          {error && <InlineNotice>{error}</InlineNotice>}
           <Button
             onClick={() => onPay("advance")}
             loading={payingType === "advance"}

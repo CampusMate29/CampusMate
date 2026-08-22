@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Edit3, FileText, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge, Button, Card, Input } from "@/components/ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type {
   Branch,
   Category,
@@ -129,6 +139,16 @@ export function AdminCatalog() {
   const [resourceFiles, setResourceFiles] = useState<ResourceFile[]>([]);
   const [resourceFilesLoading, setResourceFilesLoading] = useState(false);
   const [resourceUploading, setResourceUploading] = useState(false);
+  // A single shared confirm dialog for every destructive delete in this
+  // panel, instead of the browser's native window.confirm — which looks
+  // out of place against the rest of the UI and can't be styled or
+  // dark-mode aware.
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -329,13 +349,6 @@ export function AdminCatalog() {
   };
 
   const deleteService = async (service: Service) => {
-    if (
-      !window.confirm(
-        `Delete "${service.name}"? If requests already use it, deactivate it instead.`,
-      )
-    )
-      return;
-
     setError(null);
     const { error: deleteError } = await supabase.from("services").delete().eq("id", service.id);
     if (deleteError) {
@@ -384,8 +397,6 @@ export function AdminCatalog() {
   };
 
   const deleteResource = async (resource: Resource) => {
-    if (!window.confirm(`Delete "${resource.title}"?`)) return;
-
     setError(null);
     const { error: deleteError } = await supabase.from("resources").delete().eq("id", resource.id);
     if (deleteError) {
@@ -430,13 +441,6 @@ export function AdminCatalog() {
   };
 
   const deleteSemester = async (semester: Semester) => {
-    if (
-      !window.confirm(
-        `Delete "${semester.name}"? This only works while it has no subjects — remove those first.`,
-      )
-    )
-      return;
-
     setError(null);
     const { error: deleteError } = await supabase.from("semesters").delete().eq("id", semester.id);
     if (deleteError) {
@@ -482,13 +486,6 @@ export function AdminCatalog() {
   };
 
   const deleteSubject = async (subject: Subject) => {
-    if (
-      !window.confirm(
-        `Delete "${subject.name}"? This only works while it has no resources — remove those first.`,
-      )
-    )
-      return;
-
     setError(null);
     const { error: deleteError } = await supabase.from("subjects").delete().eq("id", subject.id);
     if (deleteError) {
@@ -498,6 +495,24 @@ export function AdminCatalog() {
 
     setNotice("Subject deleted.");
     await load();
+  };
+
+  // Opens the shared confirm dialog and runs `action` only if the admin
+  // confirms. Keeps the delete functions above free of confirmation logic
+  // and gives every destructive action the same on-brand dialog and a
+  // disabled/loading state while the delete is in flight.
+  const requestDelete = (title: string, description: string, action: () => Promise<void>) => {
+    setPendingDelete({
+      title,
+      description,
+      onConfirm: () => {
+        setDeleteBusy(true);
+        void action().finally(() => {
+          setDeleteBusy(false);
+          setPendingDelete(null);
+        });
+      },
+    });
   };
 
   const branchName = useMemo(
@@ -515,6 +530,7 @@ export function AdminCatalog() {
   }, [subjects]);
 
   return (
+    <>
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-5 border-b border-hairline px-6 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <div>
@@ -550,7 +566,7 @@ export function AdminCatalog() {
       {(error || notice) && (
         <div className="border-b border-hairline px-6 py-4 sm:px-8">
           {error && (
-            <p className="flex flex-wrap items-center justify-between gap-3 text-sm text-red-700">
+            <p className="flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
               <span>{error}</span>
               <button type="button" onClick={() => void load()} className="shrink-0 underline">
                 Retry
@@ -558,7 +574,7 @@ export function AdminCatalog() {
             </p>
           )}
           {notice && !error && (
-            <p className="inline-flex items-center gap-2 text-sm text-emerald-700">
+            <p className="inline-flex items-center gap-2 text-sm text-success">
               <Check className="h-4 w-4" />
               {notice}
             </p>
@@ -631,8 +647,14 @@ export function AdminCatalog() {
                       <Edit3 className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => void deleteService(service)}
-                      className="rounded-full border border-hairline p-2 text-red-700 transition-colors hover:bg-red-50"
+                      onClick={() =>
+                        requestDelete(
+                          `Delete "${service.name}"?`,
+                          "If requests already use this service, deletion will be blocked — deactivate it instead.",
+                          () => deleteService(service),
+                        )
+                      }
+                      className="rounded-full border border-hairline p-2 text-destructive transition-colors hover:bg-destructive/10"
                       aria-label={`Delete ${service.name}`}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -724,8 +746,14 @@ export function AdminCatalog() {
                         <Edit3 className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={() => void deleteResource(resource)}
-                        className="rounded-full border border-hairline p-2 text-red-700 transition-colors hover:bg-red-50"
+                        onClick={() =>
+                          requestDelete(
+                            `Delete "${resource.title}"?`,
+                            "This permanently removes the resource and its files.",
+                            () => deleteResource(resource),
+                          )
+                        }
+                        className="rounded-full border border-hairline p-2 text-destructive transition-colors hover:bg-destructive/10"
                         aria-label={`Delete ${resource.title}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -775,8 +803,14 @@ export function AdminCatalog() {
                           <Edit3 className="h-4 w-4" />
                         </button>
                         <button
-                          onClick={() => void deleteSemester(semester)}
-                          className="rounded-full border border-hairline p-2 text-red-700 transition-colors hover:bg-red-50"
+                          onClick={() =>
+                            requestDelete(
+                              `Delete "${semester.name}"?`,
+                              "This only works while it has no subjects — remove those first.",
+                              () => deleteSemester(semester),
+                            )
+                          }
+                          className="rounded-full border border-hairline p-2 text-destructive transition-colors hover:bg-destructive/10"
                           aria-label={`Delete ${semester.name}`}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -812,8 +846,14 @@ export function AdminCatalog() {
                             {subject.code ? ` · ${subject.code}` : ""}
                           </button>
                           <button
-                            onClick={() => void deleteSubject(subject)}
-                            className="rounded-full p-1 text-red-700 transition-colors hover:bg-red-50"
+                            onClick={() =>
+                              requestDelete(
+                                `Delete "${subject.name}"?`,
+                                "This only works while it has no resources — remove those first.",
+                                () => deleteSubject(subject),
+                              )
+                            }
+                            className="rounded-full p-1 text-destructive transition-colors hover:bg-destructive/10"
                             aria-label={`Delete ${subject.name}`}
                           >
                             <X className="h-3 w-3" />
@@ -1166,7 +1206,7 @@ export function AdminCatalog() {
                   {resourceFilesLoading ? (
                     <p className="text-xs text-muted-foreground">Loading files…</p>
                   ) : resourceFilesError ? (
-                    <p className="flex items-center justify-between gap-3 text-xs text-red-700">
+                    <p className="flex items-center justify-between gap-3 text-xs text-destructive">
                       <span>Couldn&rsquo;t load files.</span>
                       <button
                         type="button"
@@ -1197,7 +1237,7 @@ export function AdminCatalog() {
                           <button
                             type="button"
                             onClick={() => void removeResourceFile(file)}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-red-200 text-red-600 hover:bg-red-50"
+                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-destructive/20 text-destructive hover:bg-destructive/10"
                             aria-label={`Remove ${file.file_name}`}
                           >
                             <X className="h-3.5 w-3.5" />
@@ -1407,6 +1447,37 @@ export function AdminCatalog() {
         </div>
       </div>
     </Card>
+
+    <AlertDialog
+      open={!!pendingDelete}
+      onOpenChange={(open) => {
+        if (!open) setPendingDelete(null);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{pendingDelete?.title}</AlertDialogTitle>
+          <AlertDialogDescription>{pendingDelete?.description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleteBusy}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={deleteBusy}
+            onClick={(event) => {
+              // Radix closes the dialog on click by default; we close it
+              // ourselves once the delete finishes so the busy state stays
+              // visible while the request is in flight.
+              event.preventDefault();
+              pendingDelete?.onConfirm();
+            }}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {deleteBusy ? "Deleting…" : "Delete"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 

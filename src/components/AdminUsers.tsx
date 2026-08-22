@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Ban, Edit3, Mail, Phone, ShieldCheck, UserRound, X } from "lucide-react";
-import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Field, InlineNotice, Input, Select, Textarea } from "@/components/ui";
 import { supabase } from "@/integrations/supabase/client";
 import type { Profile, UserRole } from "@/lib/types";
 
@@ -48,7 +48,7 @@ export function AdminUsers() {
       </div>
       {loadError ? (
         <div className="p-8 text-center">
-          <p className="text-sm text-red-700">
+          <p className="text-sm text-destructive">
             Couldn&rsquo;t load student accounts. Check your connection and try again.
           </p>
           <button
@@ -275,7 +275,7 @@ function UserDrawer({
               <button
                 type="button"
                 onClick={() => setShowBlockForm(true)}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm text-red-700 transition-colors hover:bg-red-50"
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-destructive/20 px-4 py-3 text-sm text-destructive transition-colors hover:bg-destructive/10"
               >
                 <Ban className="h-4 w-4" />
                 Block student
@@ -294,11 +294,7 @@ function UserDrawer({
               <option value="admin">Admin</option>
             </Select>
           </Field>
-          {error && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {error}
-            </p>
-          )}
+          {error && <InlineNotice>{error}</InlineNotice>}
         </div>
         <div className="border-t border-[var(--cm-border)] bg-[var(--cm-surface)] p-5">
           <Button onClick={() => void save()} loading={saving} className="w-full">

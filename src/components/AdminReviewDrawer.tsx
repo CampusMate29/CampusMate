@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Clock3, Mail, Save, UserRound, X, XCircle } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { Badge, Button, Field, InlineNotice, Input, Select, Textarea } from "@/components/ui";
 import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency, formatDate, STATUS_LABELS } from "@/lib/constants";
 import type { Profile, Request, RequestStatus, Service } from "@/lib/types";
@@ -210,7 +210,7 @@ export function AdminReviewDrawer({
 
         <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-7">
           {metaError && (
-            <p className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <p className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               <span>Couldn&rsquo;t load student/service details.</span>
               <button type="button" onClick={loadMeta} className="shrink-0 font-medium underline">
                 Retry
@@ -374,11 +374,7 @@ export function AdminReviewDrawer({
               />
             </Field>
 
-            {error && (
-              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {error}
-              </p>
-            )}
+            {error && <InlineNotice>{error}</InlineNotice>}
 
             {!showCancel ? (
               <Button onClick={() => void save()} loading={saving} className="w-full">
@@ -394,7 +390,7 @@ export function AdminReviewDrawer({
               <button
                 type="button"
                 onClick={() => setShowCancel((value) => !value)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm text-red-700 transition-colors hover:bg-red-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-destructive/20 px-4 py-3 text-sm text-destructive transition-colors hover:bg-destructive/10"
               >
                 {showCancel ? "Keep request open" : "Cancel request"}
                 <XCircle className="h-4 w-4" />

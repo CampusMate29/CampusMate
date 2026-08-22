@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Home, Menu, Moon, Share2, Sun, X } from "lucide-react";
 import { Logo } from "@/components/ui";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -81,13 +81,47 @@ export function SiteHeader() {
   const { dark, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
+  // Matches the click-outside/Escape-to-close behaviour already used for
+  // the notification popover — without it, tapping anywhere outside the
+  // mobile menu (other than a link) or pressing Escape did nothing, which
+  // is inconsistent and easy to get stuck in with one hand on mobile.
+  useEffect(() => {
+    if (!open) return;
+    const onClickOutside = (event: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  // Prevent the page behind the mobile menu from scrolling while it's open.
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
   return (
-    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-8 sm:pt-5">
+    <header
+      ref={headerRef}
+      className="fixed inset-x-0 top-0 z-50 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-8 sm:pt-5"
+    >
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4">
         <Link
           to="/"
@@ -169,7 +203,7 @@ export function SiteHeader() {
       </div>
 
       {open && (
-        <div className="absolute inset-x-3 top-[calc(100%+0.65rem)] mx-auto max-w-[calc(100%-1.5rem)] rounded-[24px] border border-[var(--cm-border)] bg-[var(--cm-bg-elevated)]/98 p-3 shadow-[var(--cm-shadow)] backdrop-blur-xl md:hidden">
+        <div className="absolute inset-x-3 top-[calc(100%+0.65rem)] mx-auto max-h-[calc(100dvh-6rem)] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-[24px] border border-[var(--cm-border)] bg-[var(--cm-bg-elevated)]/98 p-3 shadow-[var(--cm-shadow)] backdrop-blur-xl md:hidden">
           <div className="flex flex-col gap-1">
             {links.map((link) => (
               <Link

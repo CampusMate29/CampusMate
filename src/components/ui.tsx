@@ -302,6 +302,33 @@ export function Toast({
   );
 }
 
+/**
+ * Inline form/section-level error or success banner. Uses the semantic
+ * destructive/success tokens (not hardcoded Tailwind red/emerald) so it
+ * renders with correct contrast in both light and dark mode, and keeps the
+ * "rounded-xl border ... px-3 py-2 text-xs" banner styling consistent
+ * instead of being re-implemented slightly differently on every page.
+ */
+export function InlineNotice({
+  children,
+  tone = "error",
+  className,
+}: {
+  children: ReactNode;
+  tone?: "error" | "success";
+  className?: string;
+}) {
+  const tones = {
+    error: "border-destructive/20 bg-destructive/10 text-destructive",
+    success: "border-success/20 bg-success/10 text-success",
+  };
+  return (
+    <p className={cn("rounded-xl border px-3 py-2 text-xs", tones[tone], className)}>
+      {children}
+    </p>
+  );
+}
+
 export function PageIntro({
   eyebrow,
   title,

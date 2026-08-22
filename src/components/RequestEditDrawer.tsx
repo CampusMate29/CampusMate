@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, LockKeyhole, X } from "lucide-react";
-import { Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { Button, Field, InlineNotice, Input, Select, Textarea } from "@/components/ui";
 import { supabase } from "@/integrations/supabase/client";
 import {
   formatCurrency,
@@ -308,11 +308,7 @@ export function RequestEditDrawer({
                   </Select>
                 </Field>
               </div>
-              {error && (
-                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {error}
-                </p>
-              )}
+              {error && <InlineNotice>{error}</InlineNotice>}
             </div>
           )}
         </div>

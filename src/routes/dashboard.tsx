@@ -195,7 +195,12 @@ function DashboardPage() {
     const { error } = await supabase.rpc("confirm_request_quote", {
       p_request_id: request.id,
     });
-    if (!error) {
+    if (error) {
+      // This used to fail silently, leaving the row stuck on "price
+      // confirmed" with no explanation — same feedback pattern as the
+      // quick-pay actions below so the student knows what happened.
+      setQuickToast(error.message || "Couldn't confirm the quote. Please try again.");
+    } else {
       setRequests((current) =>
         current.map((item) =>
           item.id === request.id ? { ...item, status: "awaiting_advance" } : item,

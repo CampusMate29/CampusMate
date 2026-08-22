@@ -80,7 +80,7 @@ export function AdminAnalytics() {
   if (loadError) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-sm text-red-700">
+        <p className="text-sm text-destructive">
           Couldn&rsquo;t load analytics. Check your connection and try again.
         </p>
         <button
